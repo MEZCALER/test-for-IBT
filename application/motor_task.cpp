@@ -4,12 +4,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "io/ibt/ibt.hpp"
-#include "io/led/led.hpp"
+#include "state.hpp"
 
-#define delay_ms(ms) vTaskDelay(pdMS_TO_TICKS(ms))
 
 using esp_middleware::io::ibt::IBT;
-using esp_middleware::io::led::Led;
 namespace {
 
 constexpr const char *TAG = "motor_task";
@@ -20,40 +18,45 @@ IBT f_ibt1(
 
 IBT b_ibt2(
     IBT2_IN1_GPIO, LEDC_CHANNEL_2,IBT2_IN2_GPIO, LEDC_CHANNEL_3, LEDC_TIMER_0);
+//周期10ms
+constexpr TickType_t kPeriodTicks = pdMS_TO_TICKS(10);
 
-Led led;
-void motor_test_loop(void *arg) {
+//保护
+ float duty(float v) { 
+    if(v>1.0f) return 1.0f; 
+    if(v<-1.0f) return -1.0f;
+    else return v;
+    }
+
+    void motor_task_loop(void *arg) {
   (void)arg;
   f_ibt1.start();
   b_ibt2.start();
-  led.start();
+ 
   ESP_LOGI(TAG, "IBT1 & IBT2 started");
+  f_ibt1.set(0.0f);
+  b_ibt2.set(0.0f);
+  TickType_t last = xTaskGetTickCount();
+
+  state::MotorTarget tgt{};
 
   while (true) {
-    f_ibt1.set(0.5f);
-    b_ibt2.set(0.5f);
-    delay_ms(2000);
-
+    
+    state::get_motor_target (tgt);
+  
+    if( !tgt.active){
     f_ibt1.set(0.0f);
-    b_ibt2.set(0.0f);
-    delay_ms(500);
-
-    f_ibt1.set(-0.5f);
-    b_ibt2.set(-0.5f);
-    delay_ms(2000);
-
-    f_ibt1.set(0.0f);
-    b_ibt2.set(0.0f);
-    delay_ms(500);
-
-    led.blink(2,250);
-    led.off();
-
+    b_ibt2.set(0.0f);}
+    else {
+    f_ibt1.set(duty(tgt.ibt1));
+    b_ibt2.set(duty(tgt.ibt2));
+    }
+  
+ vTaskDelayUntil(&last, kPeriodTicks);
   }
 }
-
 }  // namespace
 
 void motor_task_start() {
-  xTaskCreate(motor_test_loop, "motor_task", 4096, nullptr, 5, nullptr);
+  xTaskCreate(motor_task_loop, "motor_task", 4096, nullptr, 6, nullptr);
 }
