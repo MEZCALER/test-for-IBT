@@ -1,0 +1,15 @@
+#include "esp_log.h"
+#include "io/led/led.hpp"
+#include "motor_task.hpp"
+
+static constexpr const char *TAG = "main";
+
+static esp_middleware::io::led::Led g_led;
+
+extern "C" void app_main(void) {
+  ESP_ERROR_CHECK(g_led.start());
+  ESP_ERROR_CHECK(g_led.blink());  // 使用 led.hpp 中的宏：默认闪烁 3 次，间隔 200 ms
+
+  ESP_LOGI(TAG, "Starting motor test task");
+  motor_task_start();
+}

@@ -1,0 +1,11 @@
+{
+  "folders": [
+    {
+      "name": "test for IBT",
+      "path": "C:\\Users\\Zc200\\Desktop\\test-for-IBT"
+    }
+  ],
+  "settings": {
+    "C_Cpp.default.configurationProvider": "platformio.platformio-ide"
+  }
+}

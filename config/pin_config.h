@@ -1,0 +1,11 @@
+#pragma once
+
+#include "driver/gpio.h"
+
+// IBT1：IN1 → GPIO18，IN2 → GPIO19
+#define IBT1_IN1_GPIO GPIO_NUM_18
+#define IBT1_IN2_GPIO GPIO_NUM_19
+
+// IBT2：IN1 → GPIO21，IN2 → GPIO22
+#define IBT2_IN1_GPIO GPIO_NUM_21
+#define IBT2_IN2_GPIO GPIO_NUM_22
