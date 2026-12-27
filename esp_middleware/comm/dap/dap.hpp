@@ -5,6 +5,7 @@
 
 #include "esp_err.h"
 #include "lwip/inet.h"
+#include "lwip/sockets.h"
 
 namespace esp_middleware {
 namespace comm {
