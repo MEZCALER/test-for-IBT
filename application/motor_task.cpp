@@ -28,7 +28,7 @@ constexpr TickType_t kPeriodTicks = pdMS_TO_TICKS(10);
     else return v;
     }
 
-    void motor_task_loop(void *arg) {
+void motor_task_loop(void *arg) {
   (void)arg;
   f_ibt1.start();
   b_ibt2.start();
@@ -54,7 +54,7 @@ constexpr TickType_t kPeriodTicks = pdMS_TO_TICKS(10);
   
  vTaskDelayUntil(&last, kPeriodTicks);
   }
-}
+}  // motor_task_loop
 }  // namespace
 
 void motor_task_start() {
