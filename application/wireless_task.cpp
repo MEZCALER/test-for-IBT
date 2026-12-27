@@ -31,6 +31,8 @@ constexpr int64_t kTelemetryIntervalUs = 100 * 1000;  // 10Hz
 
 WiFi g_wifi;
 Dap g_dap;
+char g_rx_buf[512] = {};
+char g_tx_buf[192] = {};
 
 void on_wifi_event(bool connected) {
   if (connected) {
@@ -41,6 +43,18 @@ void on_wifi_event(bool connected) {
   state::set_wifi_connected(connected);
 }
 
+const char *mode_to_str(state::RoboMode mode) {
+  switch (mode) {
+    case state::RoboMode::Remote:
+      return "remote";
+    case state::RoboMode::Test:
+      return "test";
+    case state::RoboMode::Idle:
+    default:
+      return "idle";
+  }
+}
+
 void handle_rx(const char *json) {
   char type[16] = {};
   if (!Dap::decode_str(json, "type", type, sizeof(type))) {
@@ -49,15 +63,27 @@ void handle_rx(const char *json) {
 
   const int64_t now_us = esp_timer_get_time();
   if (std::strcmp(type, "cmd") == 0) {
-    float m1 = 0.0f;
-    float m2 = 0.0f;
-    const bool ok_obj = Dap::decode_obj_float(json, "motors", "m1", m1) &&
-                        Dap::decode_obj_float(json, "motors", "m2", m2);
-    const bool ok_flat = !ok_obj &&
-                         Dap::decode_float(json, "m1", m1) &&
-                         Dap::decode_float(json, "m2", m2);
-    if (ok_obj || ok_flat) {
-      state::update_remote_cmd(m1, m2, state::RoboMode::Remote, now_us);
+    char cmd[16] = {};
+    Dap::decode_str(json, "cmd", cmd, sizeof(cmd));
+
+    if (std::strcmp(cmd, "stop") == 0) {
+      state::update_remote_cmd(0.0f, 0.0f, state::RoboMode::Idle, now_us);
+    } else if (std::strcmp(cmd, "test") == 0) {
+      state::update_remote_cmd(0.0f, 0.0f, state::RoboMode::Test, now_us);
+    } else {
+      float m1 = 0.0f;
+      float m2 = 0.0f;
+      const bool ok_values = Dap::decode_obj_float(json, "values", "m1", m1) &&
+                             Dap::decode_obj_float(json, "values", "m2", m2);
+      const bool ok_motors = !ok_values &&
+                             Dap::decode_obj_float(json, "motors", "m1", m1) &&
+                             Dap::decode_obj_float(json, "motors", "m2", m2);
+      const bool ok_flat = !ok_values && !ok_motors &&
+                           Dap::decode_float(json, "m1", m1) &&
+                           Dap::decode_float(json, "m2", m2);
+      if (ok_values || ok_motors || ok_flat) {
+        state::update_remote_cmd(m1, m2, state::RoboMode::Remote, now_us);
+      }
     }
   } else if (std::strcmp(type, "stop") == 0) {
     state::update_remote_cmd(0.0f, 0.0f, state::RoboMode::Idle, now_us);
@@ -86,12 +112,11 @@ void wireless_task_loop(void *arg) {
   ESP_LOGI(TAG, "AP=%s, IP=%s, UDP=%u ready", kApSsid, g_wifi.ip(), kUdpPort);
 
   int64_t last_telemetry_us = 0;
-  char rx_buf[512] = {};
-  char tx_buf[192] = {};
 
   while (true) {
-    if (g_dap.recv(rx_buf, sizeof(rx_buf)) > 0) {
-      handle_rx(rx_buf);
+    if (g_dap.recv(g_rx_buf, sizeof(g_rx_buf)) > 0) {
+      state::set_wifi_connected(true);
+      handle_rx(g_rx_buf);
     }
 
     const int64_t now_us = esp_timer_get_time();
@@ -99,12 +124,16 @@ void wireless_task_loop(void *arg) {
       last_telemetry_us = now_us;
       state::MotorTarget tgt{};
       state::get_motor_target(tgt);
+      const state::RoboMode mode = state::run_mode();
 
-      Encoder enc(tx_buf, sizeof(tx_buf));
+      Encoder enc(g_tx_buf, sizeof(g_tx_buf));
       enc.begin(static_cast<uint32_t>(now_us / 1000));
       enc.begin_obj("motors");
       enc.add_float("m1", tgt.ibt1, 2);
       enc.add_float("m2", tgt.ibt2, 2);
+      enc.end_obj();
+      enc.begin_obj("extra");
+      enc.add_str("mode", mode_to_str(mode));
       enc.end_obj();
       enc.finish();
       g_dap.send(enc);
@@ -115,5 +144,5 @@ void wireless_task_loop(void *arg) {
 }  // namespace
 
 void wireless_task_start() {
-  xTaskCreate(wireless_task_loop, "wireless_task", 4096, nullptr, 4, nullptr);
+  xTaskCreate(wireless_task_loop, "wireless_task", 8192, nullptr, 4, nullptr);
 }

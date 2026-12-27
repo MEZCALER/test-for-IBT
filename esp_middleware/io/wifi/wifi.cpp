@@ -122,6 +122,8 @@ esp_err_t WiFi::start_ap(const char *ssid, const char *password,
   if (err != ESP_OK) {
     return err;
   }
+  // 关闭 Wi-Fi 调制解调器休眠，降低 SoftAP 延迟并减少断连
+  esp_wifi_set_ps(WIFI_PS_NONE);
 
   esp_netif_ip_info_t ip_info = {};
   if (esp_netif_get_ip_info(g_ap_netif, &ip_info) == ESP_OK) {
