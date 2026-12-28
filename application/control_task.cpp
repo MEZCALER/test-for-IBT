@@ -10,7 +10,7 @@ namespace {
 constexpr const char *TAG = "control_task";
 constexpr TickType_t kPeriodTicks = pdMS_TO_TICKS(10);  // 100Hz
 constexpr int64_t kTimeoutUs = 500 * 1000;              // 500ms
-constexpr float kMaxStep = 0.05f;
+constexpr float kMaxStep = 0.05f;     //最大加速度（用于lamp函数）
 
 float control_duty(float v) {
   if (v > 1.0f) return 1.0f;
@@ -26,6 +26,7 @@ float control_ramp(float target, float current, float max_step) {
   return target;
 }
 
+//当前状态确认
 state::RoboMode control_run_mode(const state::RemoteInput &in, int64_t now_us) {
   if (!in.wifi_connected || in.last_cmd_us == 0 ||
       (now_us - in.last_cmd_us) > kTimeoutUs) {
@@ -59,6 +60,7 @@ void control_task_loop(void *arg) {
         out.ibt1 = 0.0f;
         out.ibt2 = 0.0f;
         break;
+
       case state::RoboMode::Remote: {
         test_tick = 0;
         const float target_ibt1 = control_duty(in.raw_ibt1);
@@ -70,6 +72,8 @@ void control_task_loop(void *arg) {
         out.active = true;
         break;
       }
+      
+      //ai写的，为了正常编译 禁用test模式
       case state::RoboMode::Test: {
         // 非阻塞 500 拍（5s @ 100Hz）循环测试：正转 2s -> 停 0.5s -> 反转 2s -> 停 0.5s
         if (test_tick < 200) {

@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "esp_err.h"
-#include "lwip/inet.h"
 #include "lwip/sockets.h"
 
 namespace esp_middleware {
@@ -32,6 +31,7 @@ class Encoder {
   size_t size() const { return len_; }
 
  private:
+  void appendf(const char *fmt, ...);
   void write_key(const char *key);
 
   char *buf_;
@@ -57,7 +57,10 @@ class Dap {
   /**
    * @brief 接收一包 UDP 文本并自动响应 ping -> pong。
    *
-   * @return 接收到的有效字节数；超时或出错返回 0
+   * ping 握手帧在内部消费并直接回复 pong，返回 0；
+   * 仅非 ping 业务帧返回有效字节数。
+   *
+   * @return 接收到的业务帧字节数；ping、超时或出错返回 0
    */
   int recv(char *buf, size_t cap);
 

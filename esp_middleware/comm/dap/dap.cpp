@@ -1,10 +1,9 @@
 #include "dap.hpp"
 
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-
-#include "lwip/sockets.h"
 
 namespace {
 
@@ -33,50 +32,67 @@ namespace dap {
 
 Encoder::Encoder(char *buf, size_t cap) : buf_(buf), cap_(cap) {}
 
+void Encoder::appendf(const char *fmt, ...) {
+  if (buf_ == nullptr || cap_ == 0 || len_ >= cap_ - 1) {
+    return;
+  }
+  const size_t avail = cap_ - len_;
+  va_list ap;
+  va_start(ap, fmt);
+  const int written = std::vsnprintf(buf_ + len_, avail, fmt, ap);
+  va_end(ap);
+  if (written <= 0) {
+    return;
+  }
+  if (static_cast<size_t>(written) >= avail) {
+    len_ = cap_ - 1;
+  } else {
+    len_ += static_cast<size_t>(written);
+  }
+}
+
 void Encoder::write_key(const char *key) {
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "%s\"%s\":",
-                        comma_ ? "," : "", key);
+  appendf("%s\"%s\":", comma_ ? "," : "", key);
 }
 
 void Encoder::begin(uint32_t uptime_ms) {
-  len_ = std::snprintf(buf_, cap_, "{\"type\":\"telemetry\",\"up\":%lu",
-                       static_cast<unsigned long>(uptime_ms));
+  len_ = 0;
+  appendf("{\"type\":\"telemetry\",\"up\":%lu",
+          static_cast<unsigned long>(uptime_ms));
   comma_ = true;
 }
 
 void Encoder::begin_obj(const char *key) {
   write_key(key);
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "{");
+  appendf("{");
   comma_ = false;
 }
 
 void Encoder::end_obj() {
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "}");
+  appendf("}");
   comma_ = true;
 }
 
 void Encoder::add_float(const char *key, float val, int precision) {
   write_key(key);
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "%.*f", precision,
-                        static_cast<double>(val));
+  appendf("%.*f", precision, static_cast<double>(val));
   comma_ = true;
 }
 
 void Encoder::add_int(const char *key, int64_t val) {
   write_key(key);
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "%lld",
-                        static_cast<long long>(val));
+  appendf("%lld", static_cast<long long>(val));
   comma_ = true;
 }
 
 void Encoder::add_str(const char *key, const char *val) {
   write_key(key);
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "\"%s\"", val);
+  appendf("\"%s\"", val);
   comma_ = true;
 }
 
 size_t Encoder::finish() {
-  len_ += std::snprintf(buf_ + len_, cap_ - len_, "}\n");
+  appendf("}\n");
   return len_;
 }
 
@@ -134,28 +150,36 @@ int Dap::recv(char *buf, size_t cap) {
   if (decode_str(buf, "type", type, sizeof(type)) &&
       std::strcmp(type, "ping") == 0) {
     const char *t = find_val(buf, "t");
-    char resp[64];
+    size_t k = 0;
+    char tok[32];
     if (t != nullptr) {
-      size_t k = 0;
-      char tok[32];
       while (*t != '\0' && k + 1 < sizeof(tok) &&
              ((*t >= '0' && *t <= '9') || *t == '-' || *t == '+' ||
               *t == '.' || *t == 'e' || *t == 'E')) {
         tok[k++] = *t++;
       }
       tok[k] = '\0';
+    }
+    if (k > 0) {
+      char resp[64];
       const int rn =
           std::snprintf(resp, sizeof(resp), "{\"type\":\"pong\",\"t\":%s}\n", tok);
-      send(resp, static_cast<size_t>(rn));
+      if (rn > 0) {
+        send(resp, static_cast<size_t>(rn));
+      }
     } else {
       constexpr const char *kPong = "{\"type\":\"pong\"}\n";
       send(kPong, std::strlen(kPong));
     }
+    return 0;
   }
   return n;
 }
 
 esp_err_t Dap::send(const char *data, size_t len) {
+  if (sock_ < 0 || !has_peer_) {
+    return ESP_ERR_INVALID_STATE;
+  }
   const int sent = sendto(sock_, data, len, 0,
                           reinterpret_cast<const sockaddr *>(&peer_addr_),
                           sizeof(peer_addr_));

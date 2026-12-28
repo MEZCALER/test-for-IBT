@@ -34,6 +34,7 @@ Dap g_dap;
 char g_rx_buf[512] = {};
 char g_tx_buf[192] = {};
 
+// 处理 Wi-Fi 连接事件
 void on_wifi_event(bool connected) {
   if (connected) {
     ESP_LOGI(TAG, "Client connected (count=%u)", g_wifi.client_count());
@@ -42,6 +43,7 @@ void on_wifi_event(bool connected) {
   }
   state::set_wifi_connected(connected);
 }
+
 
 const char *mode_to_str(state::RoboMode mode) {
   switch (mode) {
@@ -55,12 +57,14 @@ const char *mode_to_str(state::RoboMode mode) {
   }
 }
 
+// 处理上位机发送的 JSON 命令
 void handle_rx(const char *json) {
   char type[16] = {};
   if (!Dap::decode_str(json, "type", type, sizeof(type))) {
     return;
   }
 
+  // 处理命令类型
   const int64_t now_us = esp_timer_get_time();
   if (std::strcmp(type, "cmd") == 0) {
     char cmd[16] = {};
@@ -92,6 +96,7 @@ void handle_rx(const char *json) {
   }
 }
 
+// 处理电机占空比命令，限制在 [-1.0, 1.0]
 void wireless_task_loop(void *arg) {
   (void)arg;
 
